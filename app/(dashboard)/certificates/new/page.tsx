@@ -8,6 +8,7 @@ import { logActivity } from "@/lib/activity";
 import { fileIcon, iconClass, formatFileSize } from "@/lib/file-icons";
 import { compressImage, compressionLabel } from "@/lib/image-compression";
 import type { CompressionResult } from "@/lib/image-compression";
+import { convertToImage } from "@/lib/convert-to-image";
 import { createDropHandlers } from "@/lib/drag-drop";
 import DropOverlay from "@/app/components/drop-overlay";
 import { TagInput } from "@/app/components/tag-input";
@@ -124,7 +125,11 @@ export default function NewCertificatePage() {
     let fileSize = 0;
 
     if (file) {
-      const uploadFile = compression?.file || file;
+      let uploadFile = compression?.file || file;
+      const isDoc = uploadFile.type.includes("pdf") || uploadFile.name.toLowerCase().endsWith(".pdf");
+      if (isDoc) {
+        uploadFile = await convertToImage(uploadFile);
+      }
       fileStoragePath = `${user.id}/${Date.now()}_${uploadFile.name}`;
       const { error: uploadError } = await supabase.storage
         .from("certificate-files")

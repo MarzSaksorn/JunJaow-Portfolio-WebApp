@@ -11,6 +11,7 @@ import { compressImage, compressionLabel } from "@/lib/image-compression";
 import type { CompressionResult } from "@/lib/image-compression";
 import { createDropHandlers } from "@/lib/drag-drop";
 import DropOverlay from "@/app/components/drop-overlay";
+import { convertToImage } from "@/lib/convert-to-image";
 import { TagInput } from "@/app/components/tag-input";
 import { IssuerInput } from "@/app/components/issuer-input";
 import { CheckCircle, Spinner, XCircle } from "@phosphor-icons/react";
@@ -137,8 +138,13 @@ export default function BulkUploadPage() {
       if (entry.status === "done") continue;
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, status: "uploading" } : e)));
 
-      const compressedResult = compressMap[entry.id];
-      const uploadFile = compressedResult?.file || entry.file;
+      let uploadFile = compressMap[entry.id]?.file || entry.file;
+      const isDoc = uploadFile.type.includes("pdf") || uploadFile.name.toLowerCase().endsWith(".pdf");
+      if (isDoc) {
+        try {
+          uploadFile = await convertToImage(uploadFile);
+        } catch { /* skip conversion, use original */ }
+      }
       const storagePath = `${user.id}/${Date.now()}_${uploadFile.name}`;
       const { error: uploadError } = await supabase.storage
         .from("certificate-files")

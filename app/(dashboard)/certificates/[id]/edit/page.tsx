@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/browser";
 
 import { logActivity } from "@/lib/activity";
 import { fileIcon, iconClass, formatFileSize } from "@/lib/file-icons";
+import { convertToImage } from "@/lib/convert-to-image";
 import { TagInput } from "@/app/components/tag-input";
 import { IssuerInput } from "@/app/components/issuer-input";
 
@@ -131,17 +132,22 @@ export default function EditCertificatePage() {
       if (existingFile?.path) {
         await supabase.storage.from("certificate-files").remove([existingFile.path]);
       }
-      fileStoragePath = `${user.id}/${Date.now()}_${file.name}`;
+      let uploadFile: File = file;
+      const isDoc = file.type.includes("pdf") || file.name.toLowerCase().endsWith(".pdf");
+      if (isDoc) {
+        uploadFile = await convertToImage(file);
+      }
+      fileStoragePath = `${user.id}/${Date.now()}_${uploadFile.name}`;
       const { error: uploadError } = await supabase.storage
         .from("certificate-files")
-        .upload(fileStoragePath, file);
+        .upload(fileStoragePath, uploadFile);
       if (uploadError) { setError(uploadError.message); setSaving(false); return; }
 
       const { data: urlData } = supabase.storage.from("certificate-files").getPublicUrl(fileStoragePath);
       fileUrl = urlData.publicUrl;
-      fileName = file.name;
-      fileType = file.type;
-      fileSize = file.size;
+      fileName = uploadFile.name;
+      fileType = uploadFile.type;
+      fileSize = uploadFile.size;
     }
 
     const tags = form.tags.split(",").map((t) => t.trim()).filter(Boolean);

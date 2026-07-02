@@ -51,9 +51,23 @@ export function CertificateList() {
   const PAGE_SIZE = 24;
   const [batchMode, setBatchMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [batchAction, setBatchAction] = useState<"delete" | "year" | "tags" | null>(null);
+  const [batchAction, setBatchAction] = useState<"delete" | "year" | "tags" | "edit" | null>(null);
   const [batchYear, setBatchYear] = useState("");
   const [batchTags, setBatchTags] = useState("");
+  const [batchEditFields, setBatchEditFields] = useState({
+    issuer: false,
+    academic_year: false,
+    category: false,
+    tags: false,
+    issued_at: false,
+  });
+  const [batchEditValues, setBatchEditValues] = useState({
+    issuer: "",
+    academic_year: "",
+    category: "",
+    tags: "",
+    issued_at: "",
+  });
 
   const selectedYear = searchParams.get("year") || "";
   const selectedCategory = searchParams.get("category") || "";
@@ -206,6 +220,29 @@ export function CertificateList() {
     setSelectedIds(new Set());
     setBatchAction(null);
     setBatchYear("");
+    load();
+  }
+
+  async function executeBatchEdit() {
+    const supabase = createClient();
+    const ids = Array.from(selectedIds);
+    const updateData: Record<string, any> = {};
+
+    if (batchEditFields.issuer) updateData.issuer = batchEditValues.issuer || null;
+    if (batchEditFields.academic_year) updateData.academic_year = batchEditValues.academic_year || null;
+    if (batchEditFields.category) updateData.category = batchEditValues.category || null;
+    if (batchEditFields.tags) {
+      updateData.tags = batchEditValues.tags.split(",").map((t) => t.trim()).filter(Boolean);
+    }
+    if (batchEditFields.issued_at) updateData.issued_at = batchEditValues.issued_at || null;
+
+    if (Object.keys(updateData).length === 0) return;
+
+    await supabase.from("certificates").update(updateData).in("id", ids);
+    setSelectedIds(new Set());
+    setBatchAction(null);
+    setBatchEditFields({ issuer: false, academic_year: false, category: false, tags: false, issued_at: false });
+    setBatchEditValues({ issuer: "", academic_year: "", category: "", tags: "", issued_at: "" });
     load();
   }
 
@@ -382,6 +419,9 @@ export function CertificateList() {
                 <SquaresFour weight="duotone" size={14} />
                 {selectedIds.size === certificates.length ? "ยกเลิกทั้งหมด" : "เลือกทั้งหมด"}
               </button>
+              <button className="btn btn-sm btn-secondary" onClick={() => setBatchAction("edit")}>
+                <PencilLine weight="duotone" size={14} /> แก้ไขรายละเอียด
+              </button>
               <button className="btn btn-sm btn-secondary" onClick={() => setBatchAction("tags")}>
                 <Tag weight="duotone" size={14} /> เพิ่มแท็ก
               </button>
@@ -477,7 +517,7 @@ export function CertificateList() {
                           }}
                         />
                       ) : null}
-                      <span className={`cert-tile-thumb-fallback${(isImage && cert.file_url) ? " hide" : ""}`}>
+                      <span className={`cert-tile-thumb-fallback${isImage && cert.file_url ? " hide" : ""}`}>
                         {fileIcon(cert.file_type || "")}
                       </span>
                       {cert.file_type && (
@@ -567,6 +607,77 @@ export function CertificateList() {
           <TagInput value={batchTags} onChange={setBatchTags} placeholder="พิมพ์แท็กเพื่อเพิ่ม..." />
         </div>
       </ConfirmDialog>
+
+      {batchAction === "edit" && (
+        <div className="modal-overlay" onClick={() => setBatchAction(null)} role="dialog" aria-modal="true">
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="modal-header">
+              <h3>แก้ไข {selectedIds.size} รายการ</h3>
+              <button className="modal-close" onClick={() => setBatchAction(null)} aria-label="ปิด">
+                <X weight="duotone" size={18} />
+              </button>
+            </div>
+            <div className="bulk-edit-form">
+              <label className="bulk-edit-row">
+                <input type="checkbox" checked={batchEditFields.issuer}
+                  onChange={(e) => setBatchEditFields((prev) => ({ ...prev, issuer: e.target.checked }))} />
+                <span className="bulk-edit-label">ผู้ออก</span>
+                <input className="bulk-edit-input" value={batchEditValues.issuer}
+                  onChange={(e) => setBatchEditValues((prev) => ({ ...prev, issuer: e.target.value }))}
+                  placeholder="ไม่เปลี่ยนแปลง" />
+              </label>
+
+              <label className="bulk-edit-row">
+                <input type="checkbox" checked={batchEditFields.academic_year}
+                  onChange={(e) => setBatchEditFields((prev) => ({ ...prev, academic_year: e.target.checked }))} />
+                <span className="bulk-edit-label">ปีการศึกษา</span>
+                <select className="bulk-edit-input" value={batchEditValues.academic_year}
+                  onChange={(e) => setBatchEditValues((prev) => ({ ...prev, academic_year: e.target.value }))}>
+                  <option value="">ไม่เปลี่ยนแปลง</option>
+                  {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </label>
+
+              <label className="bulk-edit-row">
+                <input type="checkbox" checked={batchEditFields.category}
+                  onChange={(e) => setBatchEditFields((prev) => ({ ...prev, category: e.target.checked }))} />
+                <span className="bulk-edit-label">หมวดหมู่</span>
+                <select className="bulk-edit-input" value={batchEditValues.category}
+                  onChange={(e) => setBatchEditValues((prev) => ({ ...prev, category: e.target.value }))}>
+                  <option value="">ไม่เปลี่ยนแปลง</option>
+                  {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+
+              <label className="bulk-edit-row">
+                <input type="checkbox" checked={batchEditFields.tags}
+                  onChange={(e) => setBatchEditFields((prev) => ({ ...prev, tags: e.target.checked }))} />
+                <span className="bulk-edit-label">แท็ก</span>
+                <div className="bulk-edit-input">
+                  <TagInput value={batchEditValues.tags}
+                    onChange={(val) => setBatchEditValues((prev) => ({ ...prev, tags: val }))}
+                    placeholder="แทนที่แท็กที่มีอยู่" />
+                </div>
+              </label>
+
+              <label className="bulk-edit-row">
+                <input type="checkbox" checked={batchEditFields.issued_at}
+                  onChange={(e) => setBatchEditFields((prev) => ({ ...prev, issued_at: e.target.checked }))} />
+                <span className="bulk-edit-label">วันที่ออก</span>
+                <input type="date" className="bulk-edit-input" value={batchEditValues.issued_at}
+                  onChange={(e) => setBatchEditValues((prev) => ({ ...prev, issued_at: e.target.value }))} />
+              </label>
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-secondary" onClick={() => setBatchAction(null)}>ยกเลิก</button>
+              <button className="btn btn-primary" onClick={executeBatchEdit}
+                disabled={!Object.values(batchEditFields).some(Boolean)}>
+                <Check weight="duotone" /> บันทึก
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
